@@ -302,6 +302,28 @@ _LEVEL_OF = {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh",
              "max": "max", "maximum": "max"}
 
 
+_INJECTED_CONTEXT_RE = re.compile(
+    r'<\s*memory-context\s*>[\s\S]*?</\s*memory-context\s*>', re.IGNORECASE)
+_INJECTED_NOTE_RE = re.compile(
+    r'\[System note:\s*The following is recalled memory context,\s*NOT new user input\.[^\]]*\]\s*',
+    re.IGNORECASE)
+
+
+def strip_injected_context(text: str) -> str:
+    """Drop Hermes-injected memory fences from a message before judging it.
+
+    Recalled memory rides inside the last user message wrapped in
+    <memory-context>...</memory-context> (agent/memory_context.py). Without
+    this strip, a memory entry that merely mentions an effort level ("max
+    effort") hijacks the named-marker path for every turn it is recalled
+    into, and short follow-ups ("ok") never match the follow-up shortcut
+    because the injected block inflates the message.
+    """
+    for pattern in (_INJECTED_CONTEXT_RE, _INJECTED_NOTE_RE):
+        text = pattern.sub('', text or '')
+    return text
+
+
 def named_effort(text: str) -> Optional[str]:
     """The level a prompt asks for by name ("max effort", "effort: high"), or None."""
     for m in _NAMED_LEVEL.finditer(text or ""):

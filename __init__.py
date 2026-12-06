@@ -130,7 +130,7 @@ def _messages(request: dict) -> list:
 def _last_user_message(msgs: list) -> str:
     for m in reversed(msgs):
         if isinstance(m, dict) and m.get("role") == "user":
-            return _text_of(m.get("content"))
+            return J.strip_injected_context(_text_of(m.get("content")))
     return ""
 
 
@@ -140,7 +140,7 @@ def _recent_context(msgs: list) -> str:
         if not isinstance(m, dict):
             continue
         role = m.get("role", "?")
-        text = _text_of(m.get("content")).strip()
+        text = J.strip_injected_context(_text_of(m.get("content"))).strip()
         if not text and isinstance(m.get("tool_calls"), list):
             text = f"[{len(m['tool_calls'])} tool call(s)]"
         if text:
@@ -468,8 +468,13 @@ def _on_llm_request(request: dict, **ctx: Any) -> Optional[dict]:
     def _clamp(effort: str) -> str:
         return J.clamp_to_wire(effort, model, base_url, request_tools)
 
-    # judge verdict + any failure-feedback bias from this session's outcomes
-    bias = int(cfg["effort_bias"] or 0) + session_bias
+    # judge verdict + any failure-feedback bias from this session's outcomes.
+    # The global effort_bias targets the MAIN agent only: delegate children carry
+    # task ids deleg_*/subagent-* (tools/delegate_tool_child_run.py) and receive
+    # the per-session failure bias alone, so raising bias to correct main-chat
+    # verdicts never inflates subagent thinking.
+    _is_subagent = str(ctx.get("task_id") or "").startswith(("deleg_", "subagent-"))
+    bias = (0 if _is_subagent else int(cfg["effort_bias"] or 0)) + session_bias
 
     # 1. named level in the message wins, no judge
     named = J.named_effort(prompt)
