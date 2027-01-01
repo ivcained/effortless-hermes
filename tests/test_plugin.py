@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -23,6 +24,35 @@ def _load(name: str, path: Path):
 
 J = _load("effortless_judge", PLUGIN / "judge.py")
 core = _load("effortless_core", PLUGIN / "__init__.py")
+
+
+def test_jev_credentials_are_scoped_to_the_endpoint():
+    go = "https://opencode.ai/inference/go/systemone/v1/systemone"
+    credentials = {"OPENCODE_GO_API_KEY": "go", "TYPESAFE_API_KEY": "shared",
+                   "EFFORTLESS_HERMES_TYPESAFE_KEY": "plugin"}
+
+    def select(url):
+        return J._select_jev_key(url, credentials.get)
+
+    assert select(go) == "go"
+    assert select("https://api.typesafe.ai/v1/systemone") == "plugin"
+    del credentials["OPENCODE_GO_API_KEY"]
+    assert select(go) is None
+    del credentials["EFFORTLESS_HERMES_TYPESAFE_KEY"]
+    assert select("https://api.typesafe.ai/v1/systemone") == "shared"
+    credentials.clear()
+    credentials["OPENCODE_GO_API_KEY"] = "go"
+    assert select(go.replace("opencode.ai", "opencode.ai.example.org")) is None
+    assert select(go + "/other") is None
+
+
+def test_jev_redirect_does_not_forward_bearer():
+    url = "https://opencode.ai/inference/go/systemone/v1/systemone"
+    req = J._json_request(url, {"model": "jev-1.16"}, {"Authorization": "Bearer example"})
+    assert req.get_header("Authorization") == "Bearer example"
+    redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+        req, None, 302, "Found", {}, "https://example.org/other")
+    assert redirected.get_header("Authorization") is None
 
 
 # ── heuristics ───────────────────────────────────────────────────────────────

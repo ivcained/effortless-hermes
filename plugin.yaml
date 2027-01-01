@@ -8,6 +8,7 @@ manifest_version: 2
 requires_hermes: ">=0.21.7"
 optional_env:
   - TYPESAFE_API_KEY
+  - OPENCODE_GO_API_KEY
 tags: [reasoning, effort, cost, judge]
 provides_hooks:
   - post_api_request
@@ -22,7 +23,7 @@ config_schema:
   judge_backend:
     type: str
     default: jev
-    description: "Primary judge: jev (TypeSafe), local (OpenAI-compatible local server), or custom (your own API)."
+    description: "Primary judge: jev (TypeSafe or OpenCode Go), local (OpenAI-compatible local server), or custom (your own API)."
   fallback_backend:
     type: str
     default: local
@@ -30,11 +31,11 @@ config_schema:
   jev_url:
     type: str
     default: https://api.typesafe.ai/v1/systemone
-    description: "TypeSafe Jev endpoint."
+    description: "System One endpoint. Use https://opencode.ai/inference/go/systemone/v1/systemone with OPENCODE_GO_API_KEY for OpenCode Go."
   jev_model:
     type: str
     default: jev-latest
-    description: "Jev model name."
+    description: "Jev model name. For OpenCode Go set jev-1.16."
   typesafe_key:
     type: secret
     description: "TypeSafe API key for the jev judge. Stored in .env as EFFORTLESS_HERMES_TYPESAFE_KEY. Empty = TYPESAFE_API_KEY (env) is used."

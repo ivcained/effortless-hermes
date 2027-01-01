@@ -26,6 +26,7 @@ run cheap, hard jobs get high — by rewriting the LLM request before it ships.
 | Backend | Config | Notes |
 |---|---|---|
 | `jev` (default) | `typesafe_key` setting (stored as `EFFORTLESS_HERMES_TYPESAFE_KEY` in `.env`), or the shared `TYPESAFE_API_KEY` env var | TypeSafe systemone, ~0.3 s, returns confidence |
+| `jev` via [OpenCode Go](https://opencode.ai/docs/go/#decision-models) | `jev_url` and `jev_model` below, plus `OPENCODE_GO_API_KEY` | System One with your existing Go subscription |
 | `local` (default fallback) | `local_base_url` (default `http://127.0.0.1:8080/v1`), `local_model` | any OpenAI-compatible server; must be running |
 | `custom` | `custom_base_url`, `custom_model`, `custom_api_key` (stored as `EFFORTLESS_HERMES_CUSTOM_API_KEY` in `.env`) | any OpenAI-compatible API |
 
@@ -33,6 +34,17 @@ Secrets are read only through Hermes' profile-scoped secret store (`agent.secret
 never from `.env` files or `os.environ` directly. When no key is set, the jev judge is
 skipped and the fallback chain runs; when nothing answers, the current effort is kept —
 the plugin never blocks a prompt.
+
+To opt into OpenCode Go, set these values under `plugins.entries.effortless-hermes.settings`:
+
+```yaml
+judge_backend: jev
+jev_url: https://opencode.ai/inference/go/systemone/v1/systemone
+jev_model: jev-1.16
+```
+
+Only this exact URL selects the Go key. If it is missing, the plugin tries the
+configured fallback judge instead of sending a TypeSafe key to OpenCode.
 
 ## Settings (`plugins.entries.effortless-hermes.settings` in config.yaml)
 
@@ -86,7 +98,8 @@ plugins:
 - **Network calls**: with the default config the plugin sends your next message (up to
   4000 chars) and a short excerpt of recent conversation (up to 1600 chars) to
   `https://api.typesafe.ai/v1/systemone` (TypeSafe Jev) on the first request of each turn,
-  solely to pick the effort. The `local` backend sends the same text to the base URL you
+  solely to pick the effort. Overriding `jev_url` sends that content to the selected
+  endpoint instead (OpenCode for the example above). The `local` backend sends the same text to the base URL you
   configure (default `127.0.0.1:8080`); the `custom` backend to your configured API.
   No other data leaves the machine; there is no telemetry, no usage reporting, no file
   access beyond the plugin's own state.
@@ -96,7 +109,7 @@ plugins:
 - **Latency budget**: each judge is bounded by `judge_timeout_seconds` (default 3 s; local
   and custom judges allow up to 8 s). A judge that hangs is abandoned, not awaited.
 - **Credentials**: keys come from the settings hub (stored in Hermes' `.env`) or the
-  `TYPESAFE_API_KEY` env var, resolved through `agent.secret_scope.get_secret` so
+  `TYPESAFE_API_KEY` or `OPENCODE_GO_API_KEY` env var, resolved through `agent.secret_scope.get_secret_str` so
   profile-scoped secrets stay scoped. The plugin never reads `.env` files itself and never
   writes credentials anywhere.
 - **Code**: pure-stdlib Python (urllib), no pip dependencies, no shell-outs, no background
