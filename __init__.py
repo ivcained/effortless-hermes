@@ -1,7 +1,7 @@
 """effortless-hermes — per-prompt reasoning effort, picked by a fast judge.
 
 A Hermes port of HeyCubit/effortless (MIT). An `llm_request` middleware reads the
-next user message once per turn, asks a judge (Jev/TypeSafe, a local
+next user message once per turn, asks a judge (Jev via TypeSafe or OpenCode Go, a local
 OpenAI-compatible model, or any custom API) for the effort, and rewrites the
 effort carrier in the provider request. Only the effort for that one request
 changes — the conversation, model, and prompt-cache prefix stay untouched
@@ -313,9 +313,11 @@ def _run_judges(cfg: dict, prompt: str, current_effort: Optional[str],
         if name in ("none", ""):
             return None
         if name == "jev":
-            key = J.find_typesafe_key()
+            url = cfg.get("jev_url")
+            key = J.find_jev_key(url)
             if not key:
-                errors.append("jev: no TYPESAFE_API_KEY")
+                missing = "OPENCODE_GO_API_KEY" if url == J.OPENCODE_GO_JEV_URL else "TYPESAFE_API_KEY"
+                errors.append(f"jev: no {missing}")
                 return None
             try:
                 return J.ask_jev(cfg, prompt, current_effort, context, key)

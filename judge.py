@@ -1,4 +1,4 @@
-"""effortless-hermes judge backends: Jev (TypeSafe), local OpenAI-compat, custom API.
+"""effortless-hermes judge backends: Jev (TypeSafe or OpenCode Go), local OpenAI-compat, custom API.
 
 Stdlib only (urllib) — plugin must survive PM-managed env rebuilds without pip deps.
 Prompts ported from HeyCubit/effortless (MIT), adapted for Hermes' effort ladder.
@@ -87,10 +87,20 @@ class Verdict:
         return f"<Verdict {self.effort} by={self.by} sure={self.sure} unsure={self.unsure} why={self.why!r}>"
 
 
-def _post_json(url: str, payload: dict, headers: dict, timeout: float) -> dict:
+def _json_request(url: str, payload: dict, headers: dict) -> urllib.request.Request:
     body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=body, method="POST",
-                                 headers={"Content-Type": "application/json", **headers})
+                                 headers={"Content-Type": "application/json"})
+    # A provider's bearer token must not follow a redirect to another origin.
+    for name, value in headers.items():
+        req.add_unredirected_header(name, value)
+    if url == OPENCODE_GO_JEV_URL:
+        req.add_header("User-Agent", "effortless-hermes")
+    return req
+
+
+def _post_json(url: str, payload: dict, headers: dict, timeout: float) -> dict:
+    req = _json_request(url, payload, headers)
     with urllib.request.urlopen(req, timeout=timeout) as res:
         return json.loads(res.read().decode("utf-8", "replace"))
 
@@ -113,17 +123,23 @@ def parse_verdict_text(text: str) -> Optional[tuple[str, Optional[float], str]]:
     return effort, sure, why
 
 
-# ── Jev (TypeSafe systemone) ─────────────────────────────────────────────────
+# ── Jev (System One) ─────────────────────────────────────────────────────────
 
-def find_typesafe_key() -> Optional[str]:
-    """Plugin-scoped secret first, then the shared TYPESAFE_API_KEY — both through
-    Hermes' secret scope (profile-aware, never a direct .env or os.environ read)."""
+OPENCODE_GO_JEV_URL = "https://opencode.ai/inference/go/systemone/v1/systemone"
+
+
+def _select_jev_key(url: str, lookup) -> Optional[str]:
+    if url == OPENCODE_GO_JEV_URL:
+        return lookup("OPENCODE_GO_API_KEY", "").strip() or None
+    return (lookup("EFFORTLESS_HERMES_TYPESAFE_KEY", "").strip()
+            or lookup("TYPESAFE_API_KEY", "").strip() or None)
+
+
+def find_jev_key(url: str) -> Optional[str]:
+    """Only the exact OpenCode Go endpoint may use the profile's Go key."""
     try:
         from agent.secret_scope import get_secret_str
-        for name in ("EFFORTLESS_HERMES_TYPESAFE_KEY", "TYPESAFE_API_KEY"):
-            val = get_secret_str(name, "").strip()
-            if val:
-                return val
+        return _select_jev_key(url, get_secret_str)
     except Exception:
         pass
     return None
